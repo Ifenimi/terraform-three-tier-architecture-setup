@@ -1,0 +1,399 @@
+# This main.tf file create the complere three tier infrastructure for the organisation
+
+# Create VPC
+
+resource "aws_vpc" "devopsghost VPC" {
+  cidr_block       = "10.0.0.0/16"
+  instance_tenancy = "default"
+
+  tags = {
+    Name = "devopsghost-VPC"
+    Env = "Prod"
+    Owner = "Adedamola"
+  }
+}
+
+# Create the required six subnets
+
+resource "aws_subnet" "Web-Public-A" {
+  vpc_id     = aws_vpc.devopsghost-VPC.id
+  cidr_block = "10.0.1.0/24"
+  availability_zone = "us-east-1a"
+  map_public_ip_on_launch = true
+
+  tags = {
+    Name = "Web-Public-A"
+    Env = "Prod"
+    Owner= "Adedamola"
+  }
+}
+
+resource "aws_subnet" "Web-Public-B" {
+  vpc_id     = aws_vpc.devopsghost-VPC.id
+  cidr_block = "10.0.2.0/24"
+  availability_zone = "us-east-1b"
+  map_public_ip_on_launch = true
+
+  tags = {
+    Name = "Web-Public-B"
+    Env = "Prod"
+    Owner= "Adedamola"
+  }
+}
+
+
+resource "aws_subnet" "App-Private-A" {
+  vpc_id     = aws_vpc.devopsghost-VPC.id
+  cidr_block = "10.0.11.0/24"
+  availability_zone = "us-east-1a"
+  map_public_ip_on_launch = false
+
+  tags = {
+    Name = "App-Private-A"
+    Env = "Prod"
+    Owner= "Adedamola"
+  }
+}
+
+resource "aws_subnet" "App-Private-B" {
+  vpc_id     = aws_vpc.devopsghost-VPC.id
+  cidr_block = "10.0.12.0/24"
+  availability_zone = "us-east-1b"
+  map_public_ip_on_launch = false
+
+  tags = {
+    Name = "App-Private-B"
+    Env = "Prod"
+    Owner= "Adedamola"
+  }
+}
+
+resource "aws_subnet" "DB-Private-A" {
+  vpc_id     = aws_vpc.devopsghost-VPC.id
+  cidr_block = "10.0.21.0/24"
+  availability_zone = "us-east-1a"
+  map_public_ip_on_launch = false
+
+  tags = {
+    Name = "DB-Private-A"
+    Env = "Prod"
+    Owner= "Adedamola"
+  }
+}
+
+resource "aws_subnet" "DB-Private-B" {
+  vpc_id     = aws_vpc.devopsghost-VPC.id
+  cidr_block = "10.0.22.0/24"
+  availability_zone = "us-east-1b"
+  map_public_ip_on_launch = false
+
+  tags = {
+    Name = "DB-Private-B"
+    Env = "Prod"
+    Owner= "Adedamola"
+  }
+}
+
+# Create the Internet gateway
+
+resource "aws_internet_gateway" "devopsghost-gw" {
+  vpc_id = aws_vpc.devopsghost-gw.id
+
+  tags = {
+    Name = "devopsghost-gw"
+  }
+}
+
+# Create Elastic IP for the NAT gateway
+
+resource "aws_eip" "devopsghost-eip" {
+  domain   = "vpc"
+}
+
+# Create NAT gateway
+resource "aws_nat_gateway" "devopsghost-NATGW" {
+  allocation_id = aws_eip.devopsghost-eip.id
+  subnet_id     = aws_subnet.Web-Public-A.id
+
+  tags = {
+    Name = "devopsghost-NATGW"
+  }
+
+  # To ensure proper ordering, it is recommended to add an explicit dependency
+  # on the Internet Gateway for the VPC.
+  depends_on = [aws_internet_gateway.devopsghost-gw]
+}
+
+# Create Public Route Tables
+
+resource "aws_route_table" "PublicRt" {
+  vpc_id = aws_vpc.devopsghost-VPC.id
+
+  route {
+    cidr_block = "10.0.0.0/0"
+    gateway_id = aws_internet_gateway.devopsghost-gw.id
+  }
+
+  tags = {
+    Name = "PublicRt"
+  }
+}
+
+#Create Private Route Tables
+
+resource "aws_route_table" "PrivateRt" {
+  vpc_id = aws_vpc.devopsghost-VPC.id
+
+  route {
+    cidr_block = "10.0.0.0/0"
+    gateway_id = aws_nat_gateway.devopsghost-NATGW.id
+  }
+
+  tags = {
+    Name = "PrivateRt"
+  }
+}
+
+# Create route table associations
+
+resource "aws_route_table_association" "Public-RT-A" {
+  subnet_id      = aws_subnet.Web-Public-A.id
+  route_table_id = aws_route_table.PublicRt.id
+}
+
+resource "aws_route_table_association" "Public-RT-B" {
+  subnet_id      = aws_subnet.Web-Public-B.id
+  route_table_id = aws_route_table.PublicRt.id
+}
+
+resource "aws_route_table_association" "Private-RT-A" {
+  subnet_id      = aws_subnet.App-Private-A.id
+  route_table_id = aws_route_table.PrivateRt.id
+}
+
+resource "aws_route_table_association" "Private-RT-B" {
+  subnet_id      = aws_subnet.App-Private-B.id
+  route_table_id = aws_route_table.PrivateRt.id
+}
+
+resource "aws_route_table_association" "DB-RT-A" {
+  subnet_id      = aws_subnet.DB-Private-A.id
+  route_table_id = aws_route_table.PrivateRt.id
+}
+
+resource "aws_route_table_association" "DB-RT-B" {
+  subnet_id      = aws_subnet.DB-Private-B.id
+  route_table_id = aws_route_table.PrivateRt.id
+}
+
+# Create Security Groups
+
+## Create Security Group for Web Tier
+
+resource "aws_security_group" "Web-SG" {
+  name        = "Web-SG"
+  description = "Security group for Web tier to allow internet traffic"
+  vpc_id      = aws_vpc.devopsghost-VPC.id
+
+  tags = {
+    Name = "Web-SG"
+  }
+}
+
+### Create Security Group rules for Web Tier
+
+resource "aws_vpc_security_group_ingress_rule" "allow-http" {
+  security_group_id = aws_security_group.Web-SG.id
+  cidr_ipv4         = "0.0.0.0/0"
+  from_port         = 80
+  ip_protocol       = "tcp"
+  to_port           = 80
+}
+
+resource "aws_vpc_security_group_ingress_rule" "allow-ssh"{
+  security_group_id = aws_security_group.Web-SG.id
+  cidr_ipv4         = "0.0.0.0/0"
+  from_port         = 22
+  ip_protocol       = "tcp"
+  to_port           = 22
+}
+
+resource "aws_vpc_security_group_ingress_rule" "allow-icmp" {
+  security_group_id = aws_security_group.Web-SG.id
+  cidr_ipv4         = "0.0.0.0/0"
+  from_port         = -1
+  ip_protocol       = "icmp"
+  to_port           = -1
+}
+
+resource "aws_vpc_security_group_egress_rule" "allow_all_traffic_ipv4" {
+  security_group_id = aws_security_group.Web-SG.id
+  cidr_ipv4         = "0.0.0.0/0"
+  ip_protocol       = "-1" # semantically equivalent to all ports
+}
+
+## Create Security Group for App Tier
+
+resource "aws_security_group" "App-SG" {
+  name        = "App-SG"
+  description = "Security group for App tier to allow selected traffic into application servers/instance"
+  vpc_id      = aws_vpc.devopsghost-VPC.id
+
+  tags = {
+    Name = "App-SG"
+  }
+}
+
+### Create Security Group rules for App Tier
+
+resource "aws_vpc_security_group_ingress_rule" "allow-ssh2" {
+  security_group_id = aws_security_group.App-SG.id
+  referenced_security_group_id = aws_security_group.Web-SG.id
+  from_port         = 22
+  ip_protocol       = "tcp"
+  to_port           = 22
+}
+
+resource "aws_vpc_security_group_ingress_rule" "allow-app-port" {
+  security_group_id = aws_security_group.App-SG.id
+  referenced_security_group_id = aws_security_group.Web-SG.id
+  from_port         = 8080
+  ip_protocol       = "tcp"
+  to_port           = 8080
+}
+
+resource "aws_vpc_security_group_ingress_rule" "allow-icmp2" {
+  security_group_id = aws_security_group.App-SG.id
+  referenced_security_group_id = aws_security_group.Web-SG.id
+  cidr_ipv4         = "0.0.0.0/0"
+  from_port         = -1
+  ip_protocol       = "icmp"
+  to_port           = -1
+}
+
+resource "aws_vpc_security_group_egress_rule" "allow_all_traffic_ipv4-2" {
+  security_group_id = aws_security_group.App-SG.id
+  cidr_ipv4         = "0.0.0.0/0"
+  ip_protocol       = "-1" # semantically equivalent to all ports
+}
+
+## Create Security Group for DB Tier
+
+resource "aws_security_group" "DB-SG" {
+  name        = "DB-SG"
+  description = "Security group for DB tier to allow selected traffic into database servers/instance"
+  vpc_id      = aws_vpc.devopsghost-VPC.id
+
+  tags = {
+    Name = "DB-SG"
+  }
+}
+
+### Create Security Group rules for DB Tier
+
+resource "aws_vpc_security_group_ingress_rule" "allow-ssh3" {
+  security_group_id = aws_security_group.DB-SG.id
+  referenced_security_group_id = aws_security_group.App-SG.id
+  from_port         = 22
+  ip_protocol       = "tcp"
+  to_port           = 22
+}
+
+resource "aws_vpc_security_group_ingress_rule" "allow-DB-port" {
+  security_group_id = aws_security_group.DB-SG.id
+  referenced_security_group_id = aws_security_group.App-SG.id
+  from_port         = 3306
+  ip_protocol       = "tcp"
+  to_port           = 3306
+}
+
+resource "aws_vpc_security_group_ingress_rule" "allow-icmp3" {
+  security_group_id = aws_security_group.DB-SG.id
+    referenced_security_group_id = aws_security_group.App-SG.id
+  cidr_ipv4         = "0.0.0.0/0"
+  from_port         = -1
+  ip_protocol       = "icmp"
+  to_port           = -1
+}
+
+resource "aws_vpc_security_group_egress_rule" "allow_all_traffic_ipv4-3" {
+  security_group_id = aws_security_group.DB-SG.id
+  cidr_ipv4         = "0.0.0.0/0"
+  ip_protocol       = "-1" # semantically equivalent to all ports
+}
+
+# Create the aws instances that are required
+
+## Set the AMI datasource for the instances
+
+data "aws_ami" "ubuntu" {
+  most_recent      = true
+
+  filter {
+    name   = "name"
+    values = ["ubuntu/images/hvm-ssd-gp3/ubuntu-noble-24.04-amd64-server-*"]
+  }
+
+  filter {
+    name   = "root-device-type"
+    values = ["ebs"]
+  }
+
+  filter {
+    name   = "virtualization-type"
+    values = ["hvm"]
+  }
+  owners = ["099720109477"] # Canonical
+}
+
+## Create the aws instances for the bastion server, web server, application server and database server
+resource "aws_instance" "bastion-server" {
+  ami           = data.aws_ami.ubuntu.id
+  instance_type = "t3.micro"
+  subnet_id     = aws_subnet.Web-Public-A.id
+  vpc_security_group_ids = [aws_security_group.Web-SG.id]
+  key_name = var.key_name
+
+
+  tags = {
+    Name = "bastion-server"
+  }
+}
+
+resource "aws_instance" "Web-VM" {
+  ami           = data.aws_ami.ubuntu.id
+  instance_type = "t3.micro"
+  subnet_id     = aws_subnet.Web-Public-B.id
+  vpc_security_group_ids = [aws_security_group.Web-SG.id]
+  key_name = var.key_name
+
+
+  tags = {
+    Name = "Web-VM"
+  }
+}
+
+resource "aws_instance" "App-VM" {
+  ami           = data.aws_ami.ubuntu.id
+  instance_type = "t3.micro"
+  subnet_id     = aws_subnet.App-Private-A.id
+  vpc_security_group_ids = [aws_security_group.App-SG.id]
+  key_name = var.key_name
+
+
+  tags = {
+    Name = "App-VM"
+  }
+}
+
+resource "aws_instance" "DB-VM" {
+  ami           = data.aws_ami.ubuntu.id
+  instance_type = "t3.micro"
+  subnet_id     = aws_subnet.DB-Private-A.id
+  vpc_security_group_ids = [aws_security_group.DB-SG.id]
+  key_name = var.key_name
+
+    tags = {
+        Name = "DB-VM"
+    }
+}
